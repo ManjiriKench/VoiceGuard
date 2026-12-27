@@ -124,7 +124,7 @@ export function Button({
 }: ButtonProps) {
   const variants = {
     primary:
-      'bg-[#FAFAFA] text-[#09090B] font-semibold hover:bg-[#E4E4E7] active:bg-[#D4D4D8] disabled:opacity-50 disabled:cursor-not-allowed',
+      'bg-[#FAFAFA] text-[#09090B] font-semibold border border-transparent border-b-2 border-b-[#9F1239]/55 hover:bg-[#E4E4E7] hover:border-b-[#BE123C] active:bg-[#D4D4D8] disabled:opacity-50 disabled:cursor-not-allowed',
     secondary:
       'bg-[#1D1D21] text-neutral-100 border border-[#2E2E35] hover:bg-[#25252A] hover:border-[#3D3D46] disabled:opacity-50 disabled:cursor-not-allowed',
     danger:
@@ -204,6 +204,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
       <div className="min-w-0">
+        <span className="block h-[2px] w-7 bg-[#BE123C]/85 rounded-full mb-2.5" aria-hidden="true" />
         <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-2xl font-bold tracking-tight text-white">{title}</h1>
           {badge}

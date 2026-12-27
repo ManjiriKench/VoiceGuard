@@ -170,9 +170,9 @@ export function AppLayout() {
                       onClick={() => setSidebarOpen(false)}
                       className={({ isActive }) =>
                         cn(
-                          'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                          'relative flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                           isActive
-                            ? 'bg-white/[0.08] text-white border border-white/20'
+                            ? 'bg-white/[0.06] text-white border border-white/15 before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2px] before:rounded-full before:bg-[#BE123C]'
                             : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04] border border-transparent'
                         )
                       }

@@ -152,9 +152,35 @@ export function LandingPage() {
               Voice Safety &amp; Fraud Prevention
             </p>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-white leading-[1.08]">
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-white leading-[1.12]">
               Stop voice cloning attacks{' '}
-              <span className="text-zinc-400">before money moves.</span>
+              <span className="relative inline-block text-zinc-300">
+                before money moves.
+                <svg
+                  viewBox="0 0 380 18"
+                  fill="none"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  className="absolute -bottom-2 left-0 w-full h-3.5 pointer-events-none"
+                >
+                  <path
+                    d="M3 12.5C68 5.5 142 3.2 214 6.4C274 9.1 326 11.2 377 6.8"
+                    stroke="#BE123C"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    className="vg-calligraphy-stroke"
+                    style={{ opacity: 0.85 }}
+                  />
+                  <path
+                    d="M44 15.2C116 11.4 198 10.6 296 13.4"
+                    stroke="#9F1239"
+                    strokeWidth="1.15"
+                    strokeLinecap="round"
+                    className="vg-calligraphy-stroke"
+                    style={{ opacity: 0.55 }}
+                  />
+                </svg>
+              </span>
             </h1>
 
             <p className="mt-6 text-base text-zinc-400 max-w-xl leading-relaxed">
@@ -245,7 +271,10 @@ export function LandingPage() {
       <section ref={storyRef} className="relative z-10 max-w-7xl mx-auto px-6 py-20 border-t border-[#232327]">
         <ScrollReveal>
           <div className="max-w-2xl mb-14">
-            <p className="text-xs font-mono uppercase tracking-widest text-zinc-500">How It Works</p>
+            <p className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-widest text-zinc-500">
+              <span className="h-[1.5px] w-5 bg-[#BE123C]/80 inline-block" />
+              How It Works
+            </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
               From suspicious call to safe decision in four simple steps
             </h2>
@@ -360,7 +389,10 @@ export function LandingPage() {
       <section className="relative z-10 max-w-7xl mx-auto px-6 py-16 border-t border-[#232327]">
         <ScrollReveal>
           <div className="max-w-2xl mb-10">
-            <p className="text-xs font-mono uppercase tracking-widest text-zinc-500">Live Visual Comparison</p>
+            <p className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-widest text-zinc-500">
+              <span className="h-[1.5px] w-5 bg-[#BE123C]/80 inline-block" />
+              Live Visual Comparison
+            </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
               Natural speech vs. suspected clone
             </h2>
@@ -406,7 +438,10 @@ export function LandingPage() {
       <section className="relative z-10 max-w-7xl mx-auto px-6 py-16 border-t border-[#232327]">
         <ScrollReveal>
           <div className="max-w-2xl mb-10">
-            <p className="text-xs font-mono uppercase tracking-widest text-zinc-500">What VoiceGuard Checks</p>
+            <p className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-widest text-zinc-500">
+              <span className="h-[1.5px] w-5 bg-[#BE123C]/80 inline-block" />
+              What VoiceGuard Checks
+            </p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
               Five simple answers for every important call
             </h2>

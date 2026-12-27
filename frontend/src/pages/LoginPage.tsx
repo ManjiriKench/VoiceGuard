@@ -102,7 +102,7 @@ export function LoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-white/50 focus:outline-none"
+                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#BE123C]/60 focus:outline-none"
                     placeholder="name@company.com"
                   />
                 </div>
@@ -117,7 +117,7 @@ export function LoginPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-white/50 focus:outline-none"
+                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#BE123C]/60 focus:outline-none"
                   />
                 </div>
               </div>
@@ -127,7 +127,7 @@ export function LoginPage() {
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as UserAccount['role'])}
-                  className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 px-3 py-2.5 text-sm text-white focus:border-white/50 focus:outline-none"
+                  className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 px-3 py-2.5 text-sm text-white focus:border-[#BE123C]/60 focus:outline-none"
                 >
                   <option value="User">User</option>
                   <option value="Security Analyst">Security Analyst</option>
