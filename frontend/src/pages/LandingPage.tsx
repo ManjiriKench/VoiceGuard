@@ -316,7 +316,21 @@ export function LandingPage() {
 
               <ParticleFieldHero height={190} />
 
-              <h3 className="mt-3 text-base font-semibold text-white">
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-mono text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-200" />
+                  White: normal voice
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#BE123C]" />
+                  Maroon: possible clone clue
+                </span>
+              </div>
+              <p className="mt-1 text-center text-[10px] text-zinc-500">
+                Move cursor to test detection · click sphere to scan
+              </p>
+
+              <h3 className="mt-4 text-base font-semibold text-white">
                 {STORY_STEPS[activeStepIdx].title}
               </h3>
               <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">

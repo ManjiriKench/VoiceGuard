@@ -93,6 +93,8 @@ export function LiveMonitoringPage() {
   const [language, setLanguage] = useState<LanguageCode>('en');
   const [speakerEnabled, setSpeakerEnabled] = useState(false);
   const [micConsentGiven, setMicConsentGiven] = useState(false);
+  const [showEventLog, setShowEventLog] = useState(false);
+  const [showContextForm, setShowContextForm] = useState(false);
 
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -752,43 +754,51 @@ export function LiveMonitoringPage() {
             </div>
           </div>
 
-          {/* Real-time Event Log */}
-          <div className="vg-card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-white">Event Log</h2>
-              <span className="text-[11px] font-mono text-neutral-400">{events.length} events</span>
-            </div>
-            <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
-              {events.length === 0 ? (
-                <p className="text-xs text-neutral-500 py-4 text-center">No events recorded in this session yet.</p>
-              ) : (
-                events.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="flex items-start gap-3 rounded-lg bg-neutral-900/60 border border-neutral-800/70 px-3 py-2 text-xs"
-                  >
-                    <span className="font-mono text-[11px] text-neutral-500 shrink-0 tabular-nums">
-                      {formatTime(ev.timestamp)}
-                    </span>
-                    <span
-                      className={cn(
-                        'font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0',
-                        ev.severity === 'critical'
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : ev.severity === 'warning'
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : ev.severity === 'success'
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-neutral-200/15 text-neutral-200'
-                      )}
+          {/* Real-time Event Log (collapsed by default to keep UI calm) */}
+          <div className="vg-card p-4">
+            <button
+              type="button"
+              onClick={() => setShowEventLog((v) => !v)}
+              className="w-full flex items-center justify-between text-left cursor-pointer"
+            >
+              <span className="text-sm font-semibold text-white">Event Log</span>
+              <span className="text-xs font-mono text-neutral-400">
+                {events.length} events · {showEventLog ? 'Hide' : 'Show'}
+              </span>
+            </button>
+            {showEventLog ? (
+              <div className="mt-3 max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                {events.length === 0 ? (
+                  <p className="text-xs text-neutral-500 py-4 text-center">No events recorded in this session yet.</p>
+                ) : (
+                  events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex items-start gap-3 rounded-lg bg-neutral-900/60 border border-neutral-800/70 px-3 py-2 text-xs"
                     >
-                      {ev.category}
-                    </span>
-                    <span className="text-neutral-300 leading-snug">{ev.message}</span>
-                  </div>
-                ))
-              )}
-            </div>
+                      <span className="font-mono text-[11px] text-neutral-500 shrink-0 tabular-nums">
+                        {formatTime(ev.timestamp)}
+                      </span>
+                      <span
+                        className={cn(
+                          'font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0',
+                          ev.severity === 'critical'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : ev.severity === 'warning'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : ev.severity === 'success'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-neutral-200/15 text-neutral-200'
+                        )}
+                      >
+                        {ev.category}
+                      </span>
+                      <span className="text-neutral-300 leading-snug">{ev.message}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -822,8 +832,8 @@ export function LiveMonitoringPage() {
                 <div className="flex items-center gap-2.5">
                   <Activity className="h-4 w-4 text-neutral-300" />
                   <div>
-                    <p className="text-xs font-medium text-white">Voice Authenticity</p>
-                    <p className="text-[10px] text-neutral-400">Synthetic speech score (0–1)</p>
+                    <p className="text-xs font-medium text-white">Voice Check</p>
+                    <p className="text-[10px] text-neutral-400">Signs of AI cloning (0–1)</p>
                   </div>
                 </div>
                 <span className="font-mono text-sm font-semibold text-white tabular-nums">
@@ -837,8 +847,8 @@ export function LiveMonitoringPage() {
                   <div className="flex items-center gap-2.5">
                     <Fingerprint className="h-4 w-4 text-neutral-300" />
                     <div>
-                      <p className="text-xs font-medium text-white">Speaker Identity</p>
-                      <p className="text-[10px] text-neutral-400">Conditional on enrolled model</p>
+                      <p className="text-xs font-medium text-white">Speaker Match</p>
+                      <p className="text-[10px] text-neutral-400">Optional voice comparison</p>
                     </div>
                   </div>
                   <span className="font-mono text-sm font-semibold text-neutral-200 tabular-nums">
@@ -863,7 +873,7 @@ export function LiveMonitoringPage() {
                 <div className="flex items-center gap-2.5">
                   <Lock className="h-4 w-4 text-amber-400" />
                   <div>
-                    <p className="text-xs font-medium text-white">Action Context</p>
+                    <p className="text-xs font-medium text-white">Payment Risk</p>
                     <p className="text-[10px] text-neutral-400">{formatINR(context.transaction_amount)} request</p>
                   </div>
                 </div>
@@ -900,12 +910,27 @@ export function LiveMonitoringPage() {
             ) : null}
           </SpotlightCard>
 
-          {/* Transaction Context Panel */}
-          <div className="vg-card p-5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Transaction Context</h2>
-              <ShieldCheck className="h-4 w-4 text-neutral-400" />
-            </div>
+          {/* Transaction Context Panel (collapsible so defaults stay uncluttered) */}
+          <div className="vg-card p-4 space-y-3.5">
+            <button
+              type="button"
+              onClick={() => setShowContextForm((v) => !v)}
+              className="w-full flex items-center justify-between text-left cursor-pointer"
+            >
+              <div>
+                <h2 className="text-sm font-semibold text-white">Call &amp; Payment Details</h2>
+                <p className="text-[11px] text-neutral-500">
+                  {context.claimed_role} · {formatINR(context.transaction_amount)}
+                </p>
+              </div>
+              <span className="text-xs font-mono text-neutral-400 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {showContextForm ? 'Hide' : 'Edit'}
+              </span>
+            </button>
+
+            {showContextForm ? (
+              <div className="space-y-3.5 pt-2 border-t border-[#232327]">
 
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -978,9 +1003,10 @@ export function LiveMonitoringPage() {
             </div>
 
             <p className="text-[10px] text-neutral-500 leading-relaxed border-t border-neutral-800/70 pt-2.5">
-              Contextual risk adjusts operational response policies only — it is never presented as direct proof of
-              voice cloning.
+              Payment details only adjust safety warnings — they are never treated as proof of cloning.
             </p>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

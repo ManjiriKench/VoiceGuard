@@ -47,7 +47,7 @@ export function AudioAnalysisPage() {
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const [language, setLanguage] = useState<LanguageCode>('en');
-  const [includeContext, setIncludeContext] = useState(true);
+  const [includeContext, setIncludeContext] = useState(false);
   const [context, setContext] = useState<TransactionContext>({
     claimed_caller: 'Rajesh Kulkarni',
     claimed_role: 'Company CFO',
@@ -349,10 +349,10 @@ export function AudioAnalysisPage() {
 
           {/* Options & Context */}
           <div className="vg-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-white">2. Analysis Parameters</h2>
+            <h2 className="text-sm font-semibold text-white">2. Check Audio</h2>
 
             <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">Sample Language (Metadata)</label>
+              <label className="block text-xs text-neutral-400 mb-1.5">Language (Optional)</label>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as LanguageCode)}
@@ -366,7 +366,7 @@ export function AudioAnalysisPage() {
             </div>
 
             <label className="flex items-center justify-between text-xs text-neutral-300 cursor-pointer pt-1">
-              <span>Include transaction context in risk index</span>
+              <span>Add payment details (optional)</span>
               <input
                 type="checkbox"
                 checked={includeContext}

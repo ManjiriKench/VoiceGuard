@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  FileAudio,
   Lock,
   Radio,
   ShieldAlert,
@@ -32,15 +33,23 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title="Security Center"
-        description="Real-time overview of analyzed voice sessions, flagged impersonation risks, and pending verifications."
+        title="Home"
+        description="Quick overview of your recent call checks, warnings, and paused payments."
         actions={
-          <Link to="/monitoring">
-            <Button>
-              <Radio className="h-4 w-4" />
-              Start Monitoring
-            </Button>
-          </Link>
+          <>
+            <Link to="/analyze">
+              <Button variant="secondary">
+                <FileAudio className="h-4 w-4" />
+                Upload Audio
+              </Button>
+            </Link>
+            <Link to="/monitoring">
+              <Button>
+                <Radio className="h-4 w-4" />
+                Check a Live Call
+              </Button>
+            </Link>
+          </>
         }
       />
 
@@ -73,30 +82,30 @@ export function DashboardPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <MetricTile
-          label="Analyzed Sessions"
+          label="Checked Calls"
           value={analytics.analyzed_calls}
-          sublabel="Live monitoring & uploaded files"
+          sublabel="Live checks & uploads"
           icon={<Activity className="h-5 w-5" />}
           accent="sky"
         />
         <MetricTile
-          label="Flagged Interactions"
+          label="Flagged Calls"
           value={analytics.flagged_interactions}
-          sublabel="High Risk or Verify classification"
+          sublabel="Need a closer look"
           icon={<ShieldAlert className="h-5 w-5" />}
           accent="rose"
         />
         <MetricTile
-          label="Pending Verification"
+          label="Needs Verification"
           value={analytics.pending_verification}
-          sublabel="Open, awaiting review or escalated"
+          sublabel="Waiting for confirmation"
           icon={<AlertTriangle className="h-5 w-5" />}
           accent="amber"
         />
         <MetricTile
-          label="Resolved Incidents"
+          label="Resolved"
           value={analytics.resolved_incidents}
-          sublabel="Documented accountability records"
+          sublabel="Safely reviewed"
           icon={<CheckCircle2 className="h-5 w-5" />}
           accent="emerald"
         />
@@ -222,13 +231,11 @@ export function DashboardPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-neutral-900/60 text-[11px] uppercase tracking-wider text-neutral-400 border-b border-neutral-800/70">
               <tr>
-                <th className="px-5 py-3 font-medium">Session</th>
-                <th className="px-4 py-3 font-medium">Mode</th>
-                <th className="px-4 py-3 font-medium">Synthetic Score</th>
-                <th className="px-4 py-3 font-medium">Risk Index</th>
-                <th className="px-4 py-3 font-medium">Assessment</th>
-                <th className="px-4 py-3 font-medium">Timestamp</th>
-                <th className="px-5 py-3 font-medium text-right">Privacy</th>
+                <th className="px-5 py-3 font-medium">Call</th>
+                <th className="px-4 py-3 font-medium">Risk Score</th>
+                <th className="px-4 py-3 font-medium">Result</th>
+                <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-5 py-3 font-medium text-right">Audio</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-800/60">
@@ -236,15 +243,9 @@ export function DashboardPage() {
                 <tr key={session.id} className="hover:bg-neutral-800/30 transition-colors">
                   <td className="px-5 py-3.5">
                     <p className="font-medium text-neutral-100 text-sm">{session.title}</p>
-                    <p className="text-xs font-mono text-neutral-400 mt-0.5">
-                      {session.id} · {session.source_label}
+                    <p className="text-xs font-mono text-neutral-500 mt-0.5">
+                      {session.id} · {session.mode === 'live_monitoring' ? 'Live call' : 'Uploaded audio'}
                     </p>
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-neutral-300 whitespace-nowrap">
-                    {session.mode === 'live_monitoring' ? 'Live monitoring' : 'Audio analysis'}
-                  </td>
-                  <td className="px-4 py-3.5 font-mono text-xs text-neutral-200 tabular-nums">
-                    {session.latest_synthetic_score === null ? 'N/A' : session.latest_synthetic_score.toFixed(2)}
                   </td>
                   <td className="px-4 py-3.5 font-mono text-xs font-semibold text-white tabular-nums">
                     {session.risk_index === null ? '—' : `${session.risk_index} / 100`}
@@ -256,7 +257,7 @@ export function DashboardPage() {
                     {formatDateTime(session.started_at)}
                   </td>
                   <td className="px-5 py-3.5 text-right text-xs text-neutral-500">
-                    Discarded
+                    Not saved
                   </td>
                 </tr>
               ))}
