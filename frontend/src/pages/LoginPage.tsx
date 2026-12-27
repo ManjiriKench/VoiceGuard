@@ -1,54 +1,76 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lock, Mail, Shield, UserCheck } from 'lucide-react';
+import { ArrowLeft, Lock, Mail, Shield, ShieldAlert, Settings2, User, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { InteractiveBackdrop } from '@/components/InteractiveBackdrop';
 import { SpotlightCard } from '@/components/SpotlightCard';
 import { useVoiceGuard } from '@/services/store';
 import type { UserAccount } from '@/types/voiceguard';
 
-const DEMO_ROLES: Array<{ label: string; email: string; name: string; role: UserAccount['role']; desc: string }> = [
+const DEMO_LOGINS: Array<{
+  role: UserAccount['role'];
+  email: string;
+  name: string;
+  password: string;
+  summary: string;
+  pages: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
   {
-    label: 'Finance Approver',
-    email: 'finance.approver@voiceguard.demo',
-    name: 'Finance Approver',
-    role: 'Finance Approver',
-    desc: 'Monitors calls, reviews ₹15L approval holds, records verification.',
+    role: 'User',
+    email: 'user@voiceguard.demo',
+    name: 'Standard User',
+    password: 'user123',
+    summary: 'Normal person / employee who receives calls and approves transfers.',
+    pages: 'Home · Live Check · Check Audio · My Transfers · History',
+    icon: User,
   },
   {
-    label: 'Security Analyst',
-    email: 'security.analyst@voiceguard.demo',
-    name: 'Security Analyst',
     role: 'Security Analyst',
-    desc: 'Triages incidents, escalations, and policy thresholds.',
+    email: 'analyst@voiceguard.demo',
+    name: 'Security Analyst',
+    password: 'analyst123',
+    summary: 'Reviews flagged calls, escalations, and detection benchmarks.',
+    pages: 'Home · Incidents · Benchmarks · Live Check · Check Audio · Transfers',
+    icon: ShieldAlert,
   },
   {
-    label: 'Administrator',
+    role: 'Administrator',
     email: 'admin@voiceguard.demo',
     name: 'Platform Admin',
-    role: 'Administrator',
-    desc: 'Configures endpoints, privacy defaults, and speaker profiles.',
+    password: 'admin123',
+    summary: 'Manages enrolled speakers, privacy rules, and backend settings.',
+    pages: 'Full access including Speakers & Settings',
+    icon: Settings2,
   },
 ];
 
 export function LoginPage() {
-  const [email, setEmail] = useState('finance.approver@voiceguard.demo');
-  const [password, setPassword] = useState('••••••••••••');
-  const [role, setRole] = useState<UserAccount['role']>('Finance Approver');
+  const [email, setEmail] = useState('user@voiceguard.demo');
+  const [password, setPassword] = useState('user123');
+  const [role, setRole] = useState<UserAccount['role']>('User');
   const { login, health } = useVoiceGuard();
   const navigate = useNavigate();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const matched = DEMO_ROLES.find((r) => r.email === email);
+    const matched = DEMO_LOGINS.find((r) => r.role === role);
     login(email, matched?.name, role);
     navigate('/dashboard');
   };
 
+  const quickLogin = (item: (typeof DEMO_LOGINS)[number]) => {
+    setEmail(item.email);
+    setPassword(item.password);
+    setRole(item.role);
+    login(item.email, item.name, item.role);
+    navigate('/dashboard');
+  };
+
   return (
-    <div className="min-h-screen bg-[#09090B] bg-radial-glow bg-grid-pattern flex flex-col items-center justify-center p-6 relative">
+    <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center p-6 relative">
       <InteractiveBackdrop />
-      <div className="relative z-10 w-full max-w-md">
+      <div className="relative z-10 w-full max-w-4xl">
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-200 transition-colors mb-6"
@@ -57,97 +79,114 @@ export function LoginPage() {
           Back to VoiceGuard overview
         </Link>
 
-        <SpotlightCard tilt className="p-7 border-[#2A2A30]">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-10 w-10 rounded-lg bg-[#9F1239]/18 border border-[#9F1239]/35 flex items-center justify-center">
-              <Shield className="h-5 w-5 text-[#F4F4F5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#F4F4F5] tracking-tight">VoiceGuard Security Center</h1>
-              <p className="text-xs text-neutral-400">Protected prototype sign-in</p>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-neutral-300 mb-1.5">Work Email</label>
-              <div className="relative">
-                <Mail className="h-4 w-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-neutral-300/70 focus:outline-none focus:ring-2 focus:ring-neutral-200/20"
-                  placeholder="name@company.com"
-                />
+        <div className="grid md:grid-cols-12 gap-6 items-start">
+          {/* Standard Login Form */}
+          <SpotlightCard mono className="md:col-span-5 p-6 border-[#2A2A30]">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="h-10 w-10 rounded-lg bg-[#9F1239]/18 border border-[#9F1239]/35 flex items-center justify-center">
+                <Shield className="h-5 w-5 text-[#FAFAFA]" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold text-[#F4F4F5] tracking-tight">Sign in to VoiceGuard</h1>
+                <p className="text-xs text-neutral-400">Each account sees only its own view</p>
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-neutral-300 mb-1.5">Password</label>
-              <div className="relative">
-                <Lock className="h-4 w-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-neutral-300/70 focus:outline-none focus:ring-2 focus:ring-neutral-200/20"
-                />
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-neutral-300 mb-1.5">Email</label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-white/50 focus:outline-none"
+                    placeholder="name@company.com"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-medium text-neutral-300 mb-1.5">Access Role</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserAccount['role'])}
-                className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 px-3 py-2.5 text-sm text-white focus:border-neutral-300/70 focus:outline-none focus:ring-2 focus:ring-neutral-200/20"
-              >
-                <option value="Finance Approver">Finance Approver</option>
-                <option value="Security Analyst">Security Analyst</option>
-                <option value="Administrator">Administrator</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-neutral-300 mb-1.5">Password</label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-white/50 focus:outline-none"
+                  />
+                </div>
+              </div>
 
-            <Button type="submit" size="lg" className="w-full mt-2">
-              <UserCheck className="h-4 w-4" />
-              Enter Security Center
-            </Button>
-          </form>
+              <div>
+                <label className="block text-xs font-medium text-neutral-300 mb-1.5">Role</label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as UserAccount['role'])}
+                  className="w-full rounded-lg border border-neutral-700/80 bg-neutral-900/90 px-3 py-2.5 text-sm text-white focus:border-white/50 focus:outline-none"
+                >
+                  <option value="User">User</option>
+                  <option value="Security Analyst">Security Analyst</option>
+                  <option value="Administrator">Administrator</option>
+                </select>
+              </div>
 
-          <div className="mt-6 pt-5 border-t border-neutral-800/80">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-400 mb-2.5">
-              Quick Demo Personas
+              <Button type="submit" size="lg" className="w-full mt-2">
+                <UserCheck className="h-4 w-4" />
+                Sign in as {role}
+              </Button>
+            </form>
+
+            <p className="mt-5 text-[11px] text-neutral-500 leading-relaxed">
+              {health.reachable
+                ? 'Connected to live backend — wire credentials to POST /api/auth/login.'
+                : 'Demo mode: click any role card on the right to enter that view directly.'}
             </p>
-            <div className="space-y-2">
-              {DEMO_ROLES.map((item) => (
+          </SpotlightCard>
+
+          {/* 3 One-Click Demo Logins */}
+          <div className="md:col-span-7 space-y-3">
+            <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-neutral-500 px-1">
+              3 Demo Accounts · Click to enter
+            </p>
+            {DEMO_LOGINS.map((item) => {
+              const Icon = item.icon;
+              return (
                 <button
                   key={item.role}
                   type="button"
-                  onClick={() => {
-                    setEmail(item.email);
-                    setRole(item.role);
-                  }}
-                  className="w-full text-left rounded-lg border border-neutral-800 bg-neutral-900/60 hover:border-neutral-200/35 hover:bg-neutral-800/60 px-3 py-2 transition-colors cursor-pointer"
+                  onClick={() => quickLogin(item)}
+                  className="w-full text-left cursor-pointer group"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-neutral-200">{item.label}</span>
-                    <span className="text-[10px] font-mono text-neutral-300">{item.name}</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400 mt-0.5">{item.desc}</p>
+                  <SpotlightCard mono className="p-5 border-[#26262B] group-hover:border-white/35">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="h-10 w-10 rounded-lg bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0">
+                          <Icon className="h-4 w-4 text-white" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <h2 className="text-sm font-semibold text-white">{item.role}</h2>
+                            <span className="text-[11px] font-mono text-neutral-500">{item.email}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-neutral-400">{item.summary}</p>
+                          <p className="mt-2 text-[11px] font-mono text-neutral-500">{item.pages}</p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-medium text-neutral-300 group-hover:text-white whitespace-nowrap shrink-0 mt-1">
+                        Enter →
+                      </span>
+                    </div>
+                  </SpotlightCard>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-
-          <p className="mt-5 text-[11px] text-center text-neutral-500 leading-relaxed">
-            {health.reachable
-              ? 'Connected to live backend — real auth endpoint POST /api/auth/login will be wired next.'
-              : 'Simulation Mode: local prototype session only. Server-side JWT/auth enforcement activates once connected to the backend.'}
-          </p>
-        </SpotlightCard>
+        </div>
       </div>
     </div>
   );

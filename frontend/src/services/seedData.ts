@@ -10,10 +10,10 @@ import type {
 
 export const DEFAULT_USER: UserAccount = {
   id: 'USR-001',
-  name: 'Finance Approver',
-  email: 'finance.approver@voiceguard.demo',
-  role: 'Finance Approver',
-  department: 'Treasury & Operations',
+  name: 'Standard User',
+  email: 'user@voiceguard.demo',
+  role: 'User',
+  department: 'Employee / Recipient',
 };
 
 export const DEFAULT_THRESHOLDS: RiskThresholds = {
@@ -442,8 +442,8 @@ export const SEED_INCIDENTS: IncidentRecord[] = [
     ],
     transaction_amount: 1500000,
     transaction_decision: 'PAUSED',
-    resolution_notes: 'Awaiting Finance Approver out-of-band callback to CFO registered corporate number.',
-    assigned_to: 'Finance Approver',
+    resolution_notes: 'Awaiting user out-of-band callback to CFO registered corporate number.',
+    assigned_to: 'Standard User',
     risk_history: [
       { timestamp: hoursAgo(2), risk_index: null, risk_level: 'INSUFFICIENT_EVIDENCE', reason: 'Initial speech buffer collecting' },
       { timestamp: hoursAgo(1.995), risk_index: 61, risk_level: 'VERIFY', reason: 'Synthetic score 0.56 + high-value context' },

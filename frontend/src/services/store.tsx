@@ -87,7 +87,14 @@ function loadState<T>(key: string, fallback: T): T {
 }
 
 export function VoiceGuardProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserAccount | null>(() => loadState('user', DEFAULT_USER));
+  const [user, setUser] = useState<UserAccount | null>(() => {
+    const saved = loadState<UserAccount | null>('user', DEFAULT_USER);
+    if (!saved) return null;
+    if ((saved.role as string) === 'Finance Approver') {
+      return { ...saved, role: 'User', name: 'Standard User', email: 'user@voiceguard.demo', department: 'Employee / Recipient' };
+    }
+    return saved;
+  });
   const [sessions, setSessions] = useState<MonitoringSession[]>(() => loadState('sessions', SEED_SESSIONS));
   const [incidents, setIncidents] = useState<IncidentRecord[]>(() => loadState('incidents', SEED_INCIDENTS));
   const [transactions, setTransactions] = useState<SimulatedTransaction[]>(() => loadState('transactions', SEED_TRANSACTIONS));
@@ -151,7 +158,7 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const login = useCallback(
-    (email: string, name?: string, role: UserAccount['role'] = 'Finance Approver') => {
+    (email: string, name?: string, role: UserAccount['role'] = 'User') => {
       const derivedName = name?.trim() || email.split('@')[0]?.replace(/[._-]/g, ' ') || 'VoiceGuard User';
       const capitalized = derivedName
         .split(' ')
@@ -162,11 +169,11 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         name: capitalized,
         email,
         role,
-        department: role === 'Security Analyst' ? 'SOC Operations' : role === 'Administrator' ? 'Platform Admin' : 'Treasury & Operations',
+        department: role === 'Security Analyst' ? 'Security Team' : role === 'Administrator' ? 'Platform Admin' : 'Employee / Recipient',
       });
       pushToast({
         title: 'Signed in',
-        description: `Active session for ${capitalized} (${role})`,
+        description: `Signed in as ${capitalized} (${role})`,
         variant: 'success',
       });
     },

@@ -29,9 +29,9 @@ interface NavGroup {
 }
 
 const ROLE_NAV_GROUPS: Record<UserAccount['role'], NavGroup[]> = {
-  'Finance Approver': [
+  User: [
     {
-      title: 'Workspace',
+      title: 'Check Calls',
       items: [
         { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
         { to: '/monitoring', label: 'Live Check', icon: Radio },
@@ -39,27 +39,27 @@ const ROLE_NAV_GROUPS: Record<UserAccount['role'], NavGroup[]> = {
       ],
     },
     {
-      title: 'Approvals',
+      title: 'My Activity',
       items: [
-        { to: '/transactions', label: 'Transfers', icon: Lock },
+        { to: '/transactions', label: 'My Transfers', icon: Lock },
         { to: '/incidents', label: 'History', icon: ShieldAlert },
       ],
     },
   ],
   'Security Analyst': [
     {
-      title: 'Monitor',
+      title: 'Investigate',
       items: [
         { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
-        { to: '/monitoring', label: 'Live Check', icon: Radio },
-        { to: '/analyze', label: 'Check Audio', icon: FileAudio },
+        { to: '/incidents', label: 'Incidents', icon: ShieldAlert },
+        { to: '/analytics', label: 'Benchmarks', icon: BarChart3 },
       ],
     },
     {
-      title: 'Investigate',
+      title: 'Verify Calls',
       items: [
-        { to: '/incidents', label: 'Incidents', icon: ShieldAlert },
-        { to: '/analytics', label: 'Benchmarks', icon: BarChart3 },
+        { to: '/monitoring', label: 'Live Check', icon: Radio },
+        { to: '/analyze', label: 'Check Audio', icon: FileAudio },
         { to: '/transactions', label: 'Transfers', icon: Lock },
       ],
     },
@@ -93,21 +93,13 @@ const ROLE_NAV_GROUPS: Record<UserAccount['role'], NavGroup[]> = {
 
 export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { user, login, logout, health, incidents, transactions, privacy, toasts, dismissToast } = useVoiceGuard();
+  const { user, logout, health, incidents, transactions, privacy, toasts, dismissToast } = useVoiceGuard();
   const navigate = useNavigate();
 
-  const currentRole: UserAccount['role'] = user?.role ?? 'Finance Approver';
+  const currentRole: UserAccount['role'] = user?.role ?? 'User';
   const navGroups = ROLE_NAV_GROUPS[currentRole];
   const openIncidents = incidents.filter((i) => i.status !== 'RESOLVED').length;
   const pausedTx = transactions.filter((t) => t.status === 'PAUSED').length;
-
-  const handleRoleSwitch = (nextRole: UserAccount['role']) => {
-    login(
-      user?.email || `${nextRole.toLowerCase().replace(/\s+/g, '.')}@voiceguard.demo`,
-      nextRole === 'Administrator' ? 'Platform Admin' : nextRole,
-      nextRole
-    );
-  };
 
   const handleSignOut = () => {
     logout();
@@ -115,7 +107,7 @@ export function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] bg-radial-glow bg-grid-pattern text-neutral-100 flex relative">
+    <div className="min-h-screen bg-[#09090B] text-neutral-100 flex relative">
       <InteractiveBackdrop />
       <CommandPalette />
 
@@ -127,23 +119,22 @@ export function AppLayout() {
         />
       ) : null}
 
-      {/* Sidebar — simplified & categorized by role */}
+      {/* Sidebar — strictly shows only this logged-in role's pages */}
       <aside
         className={cn(
           'fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 border-r border-[#232327]/80 bg-[#09090B]/88 backdrop-blur-md flex flex-col transition-transform duration-200',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        {/* Brand */}
         <div className="h-14 px-5 flex items-center justify-between border-b border-[#232327]">
           <Link to="/" className="flex items-center gap-2.5 group">
             <div className="h-8 w-8 rounded-lg bg-[#9F1239]/18 border border-[#9F1239]/35 flex items-center justify-center">
-              <Shield className="h-4 w-4 text-[#F4F4F5]" />
+              <Shield className="h-4 w-4 text-[#FAFAFA]" />
             </div>
             <div className="leading-tight">
               <p className="font-bold text-sm tracking-tight text-[#F4F4F5]">VoiceGuard</p>
               <p className="text-[10px] font-medium uppercase tracking-widest text-neutral-500">
-                Security Center
+                {currentRole}
               </p>
             </div>
           </Link>
@@ -156,7 +147,6 @@ export function AppLayout() {
           </button>
         </div>
 
-        {/* Grouped role-based navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
           {navGroups.map((group) => (
             <div key={group.title}>
@@ -182,7 +172,7 @@ export function AppLayout() {
                         cn(
                           'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                           isActive
-                            ? 'bg-[#9F1239]/18 text-[#F4F4F5] border border-[#9F1239]/30'
+                            ? 'bg-white/[0.08] text-white border border-white/20'
                             : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/[0.04] border border-transparent'
                         )
                       }
@@ -192,9 +182,7 @@ export function AppLayout() {
                         <span className="truncate">{item.label}</span>
                       </span>
                       {count > 0 ? (
-                        <span className="text-[11px] font-mono text-neutral-500">
-                          {count}
-                        </span>
+                        <span className="text-[11px] font-mono text-neutral-500">{count}</span>
                       ) : null}
                     </NavLink>
                   );
@@ -204,52 +192,39 @@ export function AppLayout() {
           ))}
         </nav>
 
-        {/* Compact role view switcher + status footer */}
-        <div className="p-3 border-t border-[#232327] space-y-3">
-          <div>
-            <label className="block px-1 mb-1 text-[10px] font-mono uppercase tracking-wider text-neutral-500">
-              View as role
-            </label>
-            <select
-              value={currentRole}
-              onChange={(e) => handleRoleSwitch(e.target.value as UserAccount['role'])}
-              className="w-full rounded-lg border border-[#2A2A30] bg-[#131316] px-2.5 py-1.5 text-xs text-neutral-200 focus:border-[#9F1239]/50 focus:outline-none cursor-pointer"
-            >
-              <option value="Finance Approver">Finance Approver</option>
-              <option value="Security Analyst">Security Analyst</option>
-              <option value="Administrator">Administrator</option>
-            </select>
+        {/* Signed-in account + Switch Account / Sign out */}
+        <div className="p-3 border-t border-[#232327] space-y-2.5">
+          <div className="flex items-center gap-2 px-2">
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full shrink-0',
+                health.reachable ? 'bg-emerald-400' : 'bg-amber-400'
+              )}
+            />
+            <span className="text-[11px] text-neutral-500 truncate">
+              {health.reachable ? 'Live backend' : 'Simulation mode'}
+            </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full shrink-0',
-                  health.reachable ? 'bg-emerald-400' : 'bg-amber-400'
-                )}
-              />
-              <span className="text-[11px] text-neutral-400 truncate">
-                {health.reachable ? 'Live backend' : 'Simulation mode'}
-              </span>
+          <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white/[0.03] border border-[#232327]">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-neutral-200 truncate">{user?.name || 'Guest'}</p>
+              <p className="text-[10px] font-mono text-neutral-500 truncate">{currentRole}</p>
             </div>
-            {user ? (
-              <button
-                onClick={handleSignOut}
-                className="p-1.5 rounded-lg text-neutral-500 hover:text-rose-300 hover:bg-white/[0.04] transition-colors cursor-pointer"
-                title="Sign out"
-                aria-label="Sign out"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            ) : null}
+            <button
+              onClick={handleSignOut}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+              title="Sign out / switch account"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </aside>
 
       {/* Main area */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Top bar */}
         <header className="sticky top-0 z-20 h-14 border-b border-[#232327]/80 bg-[#09090B]/75 backdrop-blur-md px-4 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -279,7 +254,6 @@ export function AppLayout() {
           </div>
         </header>
 
-        {/* Page content */}
         <main className="flex-1 px-4 lg:px-8 py-6 max-w-[1440px] w-full mx-auto">
           <Outlet />
         </main>

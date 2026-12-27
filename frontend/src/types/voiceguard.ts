@@ -177,7 +177,7 @@ export interface UserAccount {
   id: string;
   name: string;
   email: string;
-  role: 'Security Analyst' | 'Finance Approver' | 'Administrator';
+  role: 'User' | 'Security Analyst' | 'Administrator';
   department: string;
 }
 

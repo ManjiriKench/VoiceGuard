@@ -14,12 +14,13 @@ import {
   Users,
 } from 'lucide-react';
 import { useVoiceGuard } from '@/services/store';
+import type { UserAccount } from '@/types/voiceguard';
 import { cn } from '@/utils/cn';
 
 interface CommandItem {
   id: string;
   label: string;
-  group: 'Navigate' | 'Actions';
+  roles: UserAccount['role'][];
   icon: React.ComponentType<{ className?: string }>;
   run: () => void;
 }
@@ -29,28 +30,30 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const navigate = useNavigate();
-  const { resetDemoData } = useVoiceGuard();
+  const { user, resetDemoData } = useVoiceGuard();
+  const currentRole: UserAccount['role'] = user?.role ?? 'User';
 
   const items: CommandItem[] = useMemo(
     () => [
-      { id: 'dash', label: 'Dashboard — Security Center', group: 'Navigate', icon: LayoutDashboard, run: () => navigate('/dashboard') },
-      { id: 'mon', label: 'Live Monitoring', group: 'Navigate', icon: Radio, run: () => navigate('/monitoring') },
-      { id: 'ana', label: 'Audio Analysis (Upload)', group: 'Navigate', icon: FileAudio, run: () => navigate('/analyze') },
-      { id: 'tx', label: 'Transactions — ₹15L CFO Hold', group: 'Navigate', icon: Lock, run: () => navigate('/transactions') },
-      { id: 'inc', label: 'Incidents & Audit Log', group: 'Navigate', icon: ShieldAlert, run: () => navigate('/incidents') },
-      { id: 'spk', label: 'Speaker Profiles', group: 'Navigate', icon: Users, run: () => navigate('/speakers') },
-      { id: 'anl', label: 'Analytics & Benchmarks', group: 'Navigate', icon: BarChart3, run: () => navigate('/analytics') },
-      { id: 'set', label: 'Settings & Privacy', group: 'Navigate', icon: Settings, run: () => navigate('/settings') },
-      { id: 'reset', label: 'Reset Demo Dataset', group: 'Actions', icon: RotateCcw, run: () => resetDemoData() },
+      { id: 'dash', label: 'Home', roles: ['User', 'Security Analyst', 'Administrator'], icon: LayoutDashboard, run: () => navigate('/dashboard') },
+      { id: 'mon', label: 'Live Check', roles: ['User', 'Security Analyst', 'Administrator'], icon: Radio, run: () => navigate('/monitoring') },
+      { id: 'ana', label: 'Check Audio (Upload)', roles: ['User', 'Security Analyst', 'Administrator'], icon: FileAudio, run: () => navigate('/analyze') },
+      { id: 'tx', label: 'Transfers — ₹15L Hold', roles: ['User', 'Security Analyst', 'Administrator'], icon: Lock, run: () => navigate('/transactions') },
+      { id: 'inc', label: currentRole === 'User' ? 'History' : 'Incidents & Audit Log', roles: ['User', 'Security Analyst', 'Administrator'], icon: ShieldAlert, run: () => navigate('/incidents') },
+      { id: 'anl', label: 'Benchmarks & Analytics', roles: ['Security Analyst', 'Administrator'], icon: BarChart3, run: () => navigate('/analytics') },
+      { id: 'spk', label: 'Speaker Profiles', roles: ['Administrator'], icon: Users, run: () => navigate('/speakers') },
+      { id: 'set', label: 'Settings & Privacy', roles: ['Administrator'], icon: Settings, run: () => navigate('/settings') },
+      { id: 'reset', label: 'Reset Demo Dataset', roles: ['Administrator'], icon: RotateCcw, run: () => resetDemoData() },
     ],
-    [navigate, resetDemoData]
+    [navigate, resetDemoData, currentRole]
   );
 
   const filtered = useMemo(() => {
+    const allowed = items.filter((item) => item.roles.includes(currentRole));
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => item.label.toLowerCase().includes(q));
-  }, [items, query]);
+    if (!q) return allowed;
+    return allowed.filter((item) => item.label.toLowerCase().includes(q));
+  }, [items, query, currentRole]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -107,7 +110,7 @@ export function CommandPalette() {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to a page or run an action…"
+            placeholder="Jump to a page…"
             className="w-full bg-transparent text-sm text-[#F4F4F5] placeholder:text-neutral-500 focus:outline-none"
           />
           <kbd className="rounded border border-[#2E2E35] bg-[#1C1C20] px-1.5 py-0.5 text-[10px] font-mono text-neutral-400">
@@ -117,7 +120,7 @@ export function CommandPalette() {
 
         <div className="max-h-72 overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
-            <p className="py-6 text-center text-xs text-neutral-500">No matching commands.</p>
+            <p className="py-6 text-center text-xs text-neutral-500">No matching pages.</p>
           ) : (
             filtered.map((item, idx) => {
               const Icon = item.icon;
@@ -133,7 +136,7 @@ export function CommandPalette() {
                   }}
                   className={cn(
                     'w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors cursor-pointer',
-                    active ? 'bg-[#9F1239]/18 text-[#F4F4F5]' : 'text-neutral-300 hover:bg-white/[0.04]'
+                    active ? 'bg-white/[0.08] text-white' : 'text-neutral-300 hover:bg-white/[0.04]'
                   )}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
