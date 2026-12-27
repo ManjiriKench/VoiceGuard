@@ -58,12 +58,12 @@ export function InteractiveBackdrop() {
 
       // Subtle monochrome cursor spotlight with whisper-faint maroon undertone
       if (spotlightRef.current) {
-        spotlightRef.current.style.background = `radial-gradient(480px circle at ${mouse.x.toFixed(0)}px ${mouse.y.toFixed(0)}px, rgba(255, 255, 255, 0.042), rgba(159, 18, 57, 0.028) 42%, transparent 72%)`;
+        spotlightRef.current.style.background = `radial-gradient(540px circle at ${mouse.x.toFixed(0)}px ${mouse.y.toFixed(0)}px, rgba(255, 255, 255, 0.072), rgba(159, 18, 57, 0.045) 42%, transparent 72%)`;
       }
 
       // Hover-only subtle 36px repeating radial pattern strictly under cursor spotlight
       if (patternRef.current) {
-        const mask = `radial-gradient(230px circle at ${mouse.x.toFixed(0)}px ${mouse.y.toFixed(0)}px, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.2) 50%, transparent 100%)`;
+        const mask = `radial-gradient(270px circle at ${mouse.x.toFixed(0)}px ${mouse.y.toFixed(0)}px, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.28) 50%, transparent 100%)`;
         patternRef.current.style.maskImage = mask;
         patternRef.current.style.webkitMaskImage = mask;
         patternRef.current.style.opacity = mouse.active ? '1' : '0';
@@ -94,11 +94,11 @@ export function InteractiveBackdrop() {
       <div ref={beamLayerRef} className="absolute -inset-[16%] will-change-transform">
         <div
           className="absolute top-[8%] left-[36%] h-[62vh] w-[28vw] -rotate-[22deg] rounded-full blur-[120px]"
-          style={{ background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, transparent 78%)' }}
+          style={{ background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 78%)' }}
         />
         <div
           className="absolute top-[36%] left-[54%] h-[48vh] w-[24vw] -rotate-[18deg] rounded-full blur-[130px]"
-          style={{ background: 'linear-gradient(180deg, rgba(159, 18, 57, 0.055) 0%, transparent 80%)' }}
+          style={{ background: 'linear-gradient(180deg, rgba(159, 18, 57, 0.095) 0%, transparent 80%)' }}
         />
       </div>
 
@@ -109,7 +109,7 @@ export function InteractiveBackdrop() {
         style={{
           opacity: 0,
           backgroundImage:
-            'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(255, 255, 255, 0.22), transparent 70%), radial-gradient(ellipse 40% 30% at 85% 15%, rgba(190, 18, 60, 0.14), transparent 70%)',
+            'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(255, 255, 255, 0.32), transparent 70%), radial-gradient(ellipse 40% 30% at 85% 15%, rgba(190, 18, 60, 0.2), transparent 70%)',
           backgroundSize: '36px 36px',
         }}
       />
