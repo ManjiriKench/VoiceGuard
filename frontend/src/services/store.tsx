@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AnalyticsSummary,
   BackendHealth,
@@ -21,7 +21,15 @@ import {
   SEED_SPEAKERS,
   SEED_TRANSACTIONS,
 } from './seedData';
-import { checkBackendHealth } from './api';
+import {
+  ApiError,
+  DEFAULT_API_BASE,
+  DEFAULT_WS_BASE,
+  checkBackendHealth,
+  getToken,
+  request,
+  setToken,
+} from './api';
 import { riskColorHex } from '@/utils/format';
 
 export interface ToastMessage {
@@ -31,9 +39,25 @@ export interface ToastMessage {
   variant: 'info' | 'success' | 'warning' | 'error';
 }
 
+interface ServerData {
+  sessions: MonitoringSession[];
+  incidents: IncidentRecord[];
+  transactions: SimulatedTransaction[];
+  speakers: SpeakerProfile[];
+}
+
+const NO_DATA: ServerData = { sessions: [], incidents: [], transactions: [], speakers: [] };
+
 interface VoiceGuardContextValue {
   user: UserAccount | null;
-  login: (email: string, name?: string, role?: UserAccount['role']) => void;
+  login: (email: string, password: string, name?: string, role?: UserAccount['role']) => Promise<boolean>;
+  /** True when the FastAPI backend is connected and is the source of truth. */
+  live: boolean;
+  /** False until the first backend check finishes, so sample data never flashes in live mode. */
+  ready: boolean;
+  refreshData: () => Promise<void>;
+  createTransaction: (input: Record<string, unknown>) => Promise<SimulatedTransaction | null>;
+  enrolSpeaker: (form: FormData) => Promise<boolean>;
   logout: () => void;
 
   health: BackendHealth;
@@ -50,7 +74,7 @@ interface VoiceGuardContextValue {
   transactions: SimulatedTransaction[];
   addTransaction: (tx: SimulatedTransaction) => void;
   verifyTransaction: (id: string, method: string, notes: string) => void;
-  approveTransaction: (id: string) => { ok: boolean; reason: string };
+  approveTransaction: (id: string) => Promise<{ ok: boolean; reason: string }>;
   escalateTransaction: (id: string, reason?: string) => void;
   rejectTransaction: (id: string, reason?: string) => void;
 
@@ -95,19 +119,21 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
     }
     return saved;
   });
+  const [server, setServer] = useState<ServerData>(NO_DATA);
+  const [serverUser, setServerUser] = useState<UserAccount | null>(() => loadState('server_user', null));
   const [sessions, setSessions] = useState<MonitoringSession[]>(() => loadState('sessions', SEED_SESSIONS));
   const [incidents, setIncidents] = useState<IncidentRecord[]>(() => loadState('incidents', SEED_INCIDENTS));
   const [transactions, setTransactions] = useState<SimulatedTransaction[]>(() => loadState('transactions', SEED_TRANSACTIONS));
   const [speakers, setSpeakers] = useState<SpeakerProfile[]>(() => loadState('speakers', SEED_SPEAKERS));
-  const [thresholds, setThresholds] = useState<RiskThresholds>(() => loadState('thresholds', DEFAULT_THRESHOLDS));
+  const [thresholds, setThresholdsState] = useState<RiskThresholds>(() => loadState('thresholds', DEFAULT_THRESHOLDS));
   const [privacy, setPrivacy] = useState<PrivacyPreferences>(() => loadState('privacy', DEFAULT_PRIVACY));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [health, setHealth] = useState<BackendHealth>({
     reachable: false,
     mode: 'simulation',
-    api_base_url: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000',
-    ws_base_url: import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8000',
+    api_base_url: DEFAULT_API_BASE,
+    ws_base_url: DEFAULT_WS_BASE,
     model_loaded: false,
     model_version: 'sim-baseline-v0 (UI preview)',
     checked_at: new Date().toISOString(),
@@ -136,14 +162,26 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
     localStorage.setItem(STORAGE_PREFIX + 'privacy', JSON.stringify(privacy));
   }, [privacy]);
 
+  const [ready, setReady] = useState(false);
   const refreshHealth = useCallback(async () => {
     const result = await checkBackendHealth();
     setHealth(result);
+    setReady(true);
   }, []);
 
   useEffect(() => {
     void refreshHealth();
   }, [refreshHealth]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_PREFIX + 'server_user', JSON.stringify(serverUser));
+  }, [serverUser]);
+
+  const live = health.reachable;
+  // In live mode a user only counts if we also still hold their token.
+  const activeUser = live ? (getToken() ? serverUser : null) : user;
+  const timers = useRef<Record<string, number>>({});
+  const pendingPatches = useRef<Record<string, object>>({});
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -157,8 +195,79 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
     }, 4200);
   }, []);
 
+  const refreshData = useCallback(async () => {
+    if (!live || !getToken()) return;
+    try {
+      const [nextSessions, incidentList, transactionList, speakerList, config] = await Promise.all([
+        request<MonitoringSession[]>('/api/sessions'),
+        request<IncidentRecord[]>('/api/incidents'),
+        request<SimulatedTransaction[]>('/api/transactions'),
+        request<SpeakerProfile[]>('/api/speakers'),
+        request<{ thresholds: Partial<RiskThresholds> }>('/api/settings'),
+      ]);
+      setServer({
+        sessions: nextSessions,
+        incidents: incidentList,
+        transactions: transactionList,
+        speakers: speakerList,
+      });
+      setThresholdsState((prev) => ({ ...prev, ...config.thresholds }));
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        pushToast({ title: 'Could not load data', description: (error as Error).message, variant: 'error' });
+      }
+    }
+  }, [live, pushToast]);
+
+  useEffect(() => {
+    void refreshData();
+  }, [refreshData, serverUser]);
+
+  useEffect(() => {
+    const expire = () => {
+      setToken(null);
+      setServerUser(null);
+      setServer(NO_DATA);
+    };
+    window.addEventListener('vg:unauthorized', expire);
+    return () => window.removeEventListener('vg:unauthorized', expire);
+  }, []);
+
+  /** Run a server change, show why if it is refused, then reload. */
+  const onServer = useCallback(
+    async (action: () => Promise<unknown>, success?: string): Promise<{ ok: boolean; reason: string }> => {
+      try {
+        await action();
+        if (success) pushToast({ title: success, variant: 'success' });
+        return { ok: true, reason: success || 'Done' };
+      } catch (error) {
+        const reason = (error as Error).message;
+        pushToast({ title: 'Refused by server', description: reason, variant: 'error' });
+        return { ok: false, reason };
+      } finally {
+        await refreshData();
+      }
+    },
+    [pushToast, refreshData]
+  );
+
   const login = useCallback(
-    (email: string, name?: string, role: UserAccount['role'] = 'User') => {
+    async (email: string, password: string, name?: string, role: UserAccount['role'] = 'User') => {
+      if (live) {
+        try {
+          const res = await request<{ token: string; user: UserAccount }>('/api/auth/login', {
+            method: 'POST',
+            json: { email, password },
+          });
+          setToken(res.token);
+          setServerUser(res.user);
+          pushToast({ title: 'Signed in', description: `${res.user.name} (${res.user.role})`, variant: 'success' });
+          return true;
+        } catch (error) {
+          pushToast({ title: 'Sign-in failed', description: (error as Error).message, variant: 'error' });
+          return false;
+        }
+      }
       const derivedName = name?.trim() || email.split('@')[0]?.replace(/[._-]/g, ' ') || 'VoiceGuard User';
       const capitalized = derivedName
         .split(' ')
@@ -171,18 +280,18 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         role,
         department: role === 'Security Analyst' ? 'Security Team' : role === 'Administrator' ? 'Platform Admin' : 'Employee / Recipient',
       });
-      pushToast({
-        title: 'Signed in',
-        description: `Signed in as ${capitalized} (${role})`,
-        variant: 'success',
-      });
+      pushToast({ title: 'Signed in', description: `Signed in as ${capitalized} (${role})`, variant: 'success' });
+      return true;
     },
-    [pushToast]
+    [live, pushToast]
   );
 
   const logout = useCallback(() => {
     setUser(null);
-    pushToast({ title: 'Signed out', description: 'Session cleared locally.', variant: 'info' });
+    setToken(null);
+    setServerUser(null);
+    setServer(NO_DATA);
+    pushToast({ title: 'Signed out', description: 'Session cleared.', variant: 'info' });
   }, [pushToast]);
 
   const addSession = useCallback((session: MonitoringSession) => {
@@ -202,6 +311,24 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       id: string,
       patch: Partial<Pick<IncidentRecord, 'status' | 'resolution_notes' | 'assigned_to' | 'transaction_decision'>>
     ) => {
+      if (live) {
+        setServer((prev) => ({
+          ...prev,
+          incidents: prev.incidents.map((inc) => (inc.id === id ? { ...inc, ...patch } : inc)),
+        }));
+        // wait for typing to pause before saving notes
+        window.clearTimeout(timers.current[id]);
+        const merged = { ...pendingPatches.current[id], ...patch };
+        pendingPatches.current[id] = merged;
+        timers.current[id] = window.setTimeout(
+          () => {
+            delete pendingPatches.current[id];
+            void onServer(() => request(`/api/incidents/${id}`, { method: 'PATCH', json: merged }));
+          },
+          'status' in patch ? 0 : 700
+        );
+        return;
+      }
       setIncidents((prev) =>
         prev.map((inc) =>
           inc.id === id
@@ -214,7 +341,7 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         )
       );
     },
-    []
+    [live, onServer]
   );
 
   const addTransaction = useCallback((tx: SimulatedTransaction) => {
@@ -223,6 +350,13 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
 
   const verifyTransaction = useCallback(
     (id: string, method: string, notes: string) => {
+      if (live) {
+        void onServer(
+          () => request(`/api/transactions/${id}/verify`, { method: 'POST', json: { method, notes } }),
+          'Independent verification recorded'
+        );
+        return;
+      }
       const now = new Date().toISOString();
       setTransactions((prev) =>
         prev.map((tx) =>
@@ -259,11 +393,17 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         variant: 'success',
       });
     },
-    [pushToast]
+    [live, onServer, pushToast]
   );
 
   const approveTransaction = useCallback(
-    (id: string): { ok: boolean; reason: string } => {
+    async (id: string): Promise<{ ok: boolean; reason: string }> => {
+      if (live) {
+        return onServer(
+          () => request(`/api/transactions/${id}/approve`, { method: 'POST' }),
+          'Simulated transaction approved'
+        );
+      }
       const tx = transactions.find((t) => t.id === id);
       if (!tx) return { ok: false, reason: 'Transaction not found.' };
 
@@ -310,11 +450,15 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       });
       return { ok: true, reason: 'Approved in simulation.' };
     },
-    [transactions, pushToast]
+    [live, onServer, transactions, pushToast]
   );
 
   const escalateTransaction = useCallback(
     (id: string, reason = 'Escalated to Security Operations & CFO Office.') => {
+      if (live) {
+        void onServer(() => request(`/api/transactions/${id}/escalate`, { method: 'POST' }), 'Transaction escalated');
+        return;
+      }
       const now = new Date().toISOString();
       setTransactions((prev) =>
         prev.map((t) =>
@@ -330,11 +474,15 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       );
       pushToast({ title: 'Transaction escalated', description: reason, variant: 'warning' });
     },
-    [pushToast]
+    [live, onServer, pushToast]
   );
 
   const rejectTransaction = useCallback(
     (id: string, reason = 'Rejected as potentially fraudulent impersonation attempt.') => {
+      if (live) {
+        void onServer(() => request(`/api/transactions/${id}/reject`, { method: 'POST' }), 'Transaction rejected');
+        return;
+      }
       const now = new Date().toISOString();
       setTransactions((prev) =>
         prev.map((t) =>
@@ -350,7 +498,29 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       );
       pushToast({ title: 'Transaction rejected', description: reason, variant: 'info' });
     },
-    [pushToast]
+    [live, onServer, pushToast]
+  );
+
+  const createTransaction = useCallback(
+    async (input: Record<string, unknown>) => {
+      let created: SimulatedTransaction | null = null;
+      await onServer(async () => {
+        created = await request<SimulatedTransaction>('/api/transactions', { method: 'POST', json: input });
+      });
+      return created;
+    },
+    [onServer]
+  );
+
+  const enrolSpeaker = useCallback(
+    async (form: FormData) => {
+      const result = await onServer(
+        () => request('/api/speakers', { method: 'POST', body: form }),
+        'Voice reference enrolled'
+      );
+      return result.ok;
+    },
+    [onServer]
   );
 
   const addSpeaker = useCallback(
@@ -367,6 +537,10 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
 
   const deleteSpeaker = useCallback(
     (id: string) => {
+      if (live) {
+        void onServer(() => request(`/api/speakers/${id}`, { method: 'DELETE' }), 'Voice reference deleted');
+        return;
+      }
       setSpeakers((prev) => prev.filter((s) => s.id !== id));
       pushToast({
         title: 'Voice reference deleted',
@@ -374,31 +548,56 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         variant: 'info',
       });
     },
-    [pushToast]
+    [live, onServer, pushToast]
+  );
+
+  const setThresholds = useCallback(
+    (next: RiskThresholds) => {
+      setThresholdsState(next);
+      if (!live) return;
+      window.clearTimeout(timers.current.thresholds);
+      timers.current.thresholds = window.setTimeout(() => {
+        const { low_max, verify_max, high_min } = next;
+        void request('/api/settings', { method: 'PUT', json: { thresholds: { low_max, verify_max, high_min } } }).catch(
+          (error: Error) => pushToast({ title: 'Thresholds not saved', description: error.message, variant: 'error' })
+        );
+      }, 500);
+    },
+    [live, pushToast]
   );
 
   const resetDemoData = useCallback(() => {
+    if (live) {
+      pushToast({
+        title: 'Live mode',
+        description: 'Records are held by the server and are not replaced with sample data.',
+        variant: 'info',
+      });
+      return;
+    }
     setSessions(SEED_SESSIONS);
     setIncidents(SEED_INCIDENTS);
     setTransactions(SEED_TRANSACTIONS);
     setSpeakers(SEED_SPEAKERS);
-    setThresholds(DEFAULT_THRESHOLDS);
+    setThresholdsState(DEFAULT_THRESHOLDS);
     setPrivacy(DEFAULT_PRIVACY);
     pushToast({
       title: 'Demo dataset restored',
       description: 'Sample sessions, incidents, and ₹15L transaction reset.',
       variant: 'info',
     });
-  }, [pushToast]);
+  }, [live, pushToast]);
+
+  const shown: ServerData = live ? server : { sessions, incidents, transactions, speakers };
 
   const analytics: AnalyticsSummary = useMemo(() => {
-    const flagged_interactions = sessions.filter(
+    const flagged_interactions = shown.sessions.filter(
       (s) => s.risk_level === 'HIGH' || s.risk_level === 'VERIFY'
     ).length;
-    const pending_verification = incidents.filter(
+    const pending_verification = shown.incidents.filter(
       (i) => i.status === 'PENDING_VERIFICATION' || i.status === 'OPEN' || i.status === 'ESCALATED'
     ).length;
-    const resolved_incidents = incidents.filter((i) => i.status === 'RESOLVED').length;
+    const resolved_incidents = shown.incidents.filter((i) => i.status === 'RESOLVED').length;
 
     const counts: Record<RiskLevel, number> = {
       HIGH: 0,
@@ -406,7 +605,7 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       LOW: 0,
       INSUFFICIENT_EVIDENCE: 0,
     };
-    sessions.forEach((s) => {
+    shown.sessions.forEach((s) => {
       counts[s.risk_level] += 1;
     });
 
@@ -414,7 +613,7 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
     const buckets = new Map<string, { analyzed: number; flagged: number }>();
     dayLabels.forEach((d) => buckets.set(d, { analyzed: 0, flagged: 0 }));
 
-    sessions.forEach((s) => {
+    shown.sessions.forEach((s) => {
       const idx = (new Date(s.started_at).getDay() + 6) % 7;
       const label = dayLabels[idx];
       const bucket = buckets.get(label)!;
@@ -425,7 +624,7 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
     });
 
     return {
-      analyzed_calls: sessions.length,
+      analyzed_calls: shown.sessions.length,
       flagged_interactions,
       pending_verification,
       resolved_incidents,
@@ -443,28 +642,33 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
         ] satisfies AnalyticsSummary['risk_distribution']
       ).filter((item) => item.value > 0),
     };
-  }, [sessions, incidents]);
+  }, [shown.sessions, shown.incidents]);
 
   const value = useMemo<VoiceGuardContextValue>(
     () => ({
-      user,
+      user: activeUser,
       login,
+      live,
+      ready,
+      refreshData,
+      createTransaction,
+      enrolSpeaker,
       logout,
       health,
       refreshHealth,
-      sessions,
+      sessions: shown.sessions,
       addSession,
       updateSession,
-      incidents,
+      incidents: shown.incidents,
       addIncident,
       updateIncident,
-      transactions,
+      transactions: shown.transactions,
       addTransaction,
       verifyTransaction,
       approveTransaction,
       escalateTransaction,
       rejectTransaction,
-      speakers,
+      speakers: shown.speakers,
       addSpeaker,
       deleteSpeaker,
       thresholds,
@@ -478,8 +682,15 @@ export function VoiceGuardProvider({ children }: { children: React.ReactNode }) 
       dismissToast,
     }),
     [
-      user,
+      activeUser,
       login,
+      live,
+      ready,
+      server,
+      refreshData,
+      createTransaction,
+      enrolSpeaker,
+      setThresholds,
       logout,
       health,
       refreshHealth,

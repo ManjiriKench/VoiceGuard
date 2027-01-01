@@ -3,15 +3,16 @@ import type {
   BackendHealth,
   InferenceResult,
   LanguageCode,
-  MonitoringSession,
   RiskThresholds,
-  SimulatedTransaction,
   TransactionContext,
 } from '@/types/voiceguard';
 import { evaluateRisk } from './riskEngine';
 
-const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-const DEFAULT_WS_BASE = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8000';
+// The production build is served by the backend itself, so it talks to its own origin.
+export const DEFAULT_API_BASE =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000' : window.location.origin);
+export const DEFAULT_WS_BASE =
+  import.meta.env.VITE_WS_BASE_URL || DEFAULT_API_BASE.replace(/^http/, 'ws');
 const STORAGE_KEY_API = 'vg_api_base_url';
 const STORAGE_KEY_WS = 'vg_ws_base_url';
 
@@ -26,6 +27,40 @@ export function getWsBaseUrl(): string {
 export function setEndpointConfig(apiBaseUrl: string, wsBaseUrl: string) {
   localStorage.setItem(STORAGE_KEY_API, apiBaseUrl.replace(/\/$/, ''));
   localStorage.setItem(STORAGE_KEY_WS, wsBaseUrl.replace(/\/$/, ''));
+}
+
+const STORAGE_KEY_TOKEN = 'vg_token';
+
+export const getToken = () => sessionStorage.getItem(STORAGE_KEY_TOKEN);
+export function setToken(token: string | null) {
+  if (token) sessionStorage.setItem(STORAGE_KEY_TOKEN, token);
+  else sessionStorage.removeItem(STORAGE_KEY_TOKEN);
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Authenticated JSON request. Signals `vg:unauthorized` when the session has expired. */
+export async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let body = init.body;
+  if (init.json !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(init.json);
+  }
+  const res = await fetch(`${getApiBaseUrl()}${path}`, { ...init, headers, body });
+  if (!res.ok) {
+    if (res.status === 401 && token) window.dispatchEvent(new Event('vg:unauthorized'));
+    const data = await res.json().catch(() => ({}));
+    const detail = typeof data.detail === 'string' ? data.detail : `Request failed (${res.status})`;
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as T;
 }
 
 export async function checkBackendHealth(): Promise<BackendHealth> {
@@ -92,16 +127,12 @@ export async function analyzeAudioFile(
       formData.append('context', JSON.stringify(context));
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/api/audio/analyze`, {
+    const data = await request<InferenceResult & { segments?: AudioSegmentFinding[] }>('/api/audio/analyze', {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) {
-      throw new Error(`Analysis API failed (${res.status})`);
-    }
-    const data = await res.json();
     return {
-      result: { ...data, timestamp: data.timestamp || new Date().toISOString(), is_simulated: false },
+      result: { ...data, is_simulated: false },
       segments: data.segments || [],
       is_simulated: false,
     };
@@ -305,52 +336,4 @@ export function simulateStreamWindow(params: {
     window_end_sec: Number(elapsedSec.toFixed(1)),
     is_simulated: true,
   };
-}
-
-export async function createBackendSession(payload: {
-  source_label: string;
-  language: LanguageCode;
-  context: TransactionContext | null;
-}): Promise<Partial<MonitoringSession> | null> {
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/api/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
-export async function verifyTransactionApi(
-  txId: string,
-  payload: { method: string; notes: string },
-  backendReachable: boolean
-): Promise<Partial<SimulatedTransaction> | null> {
-  if (!backendReachable) return null;
-  const res = await fetch(`${getApiBaseUrl()}/api/transactions/${txId}/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error('Backend rejected verification update');
-  return await res.json();
-}
-
-export async function approveTransactionApi(
-  txId: string,
-  backendReachable: boolean
-): Promise<{ approved: boolean; reason?: string } | null> {
-  if (!backendReachable) return null;
-  const res = await fetch(`${getApiBaseUrl()}/api/transactions/${txId}/approve`, {
-    method: 'POST',
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    return { approved: false, reason: data.detail || 'Approval blocked by backend policy.' };
-  }
-  return { approved: true };
 }

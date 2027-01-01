@@ -31,6 +31,10 @@ function RoleRoute({
 }
 
 export default function App() {
+  const { ready } = useVoiceGuard();
+  if (!ready) {
+    return <div className="min-h-screen grid place-items-center text-sm text-neutral-500">Connecting to VoiceGuard…</div>;
+  }
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />

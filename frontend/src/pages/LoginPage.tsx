@@ -52,19 +52,17 @@ export function LoginPage() {
   const { login, health } = useVoiceGuard();
   const navigate = useNavigate();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const matched = DEMO_LOGINS.find((r) => r.role === role);
-    login(email, matched?.name, role);
-    navigate('/dashboard');
+    if (await login(email, password, matched?.name, role)) navigate('/dashboard');
   };
 
-  const quickLogin = (item: (typeof DEMO_LOGINS)[number]) => {
+  const quickLogin = async (item: (typeof DEMO_LOGINS)[number]) => {
     setEmail(item.email);
     setPassword(item.password);
     setRole(item.role);
-    login(item.email, item.name, item.role);
-    navigate('/dashboard');
+    if (await login(item.email, item.password, item.name, item.role)) navigate('/dashboard');
   };
 
   return (
@@ -143,7 +141,7 @@ export function LoginPage() {
 
             <p className="mt-5 text-[11px] text-neutral-500 leading-relaxed">
               {health.reachable
-                ? 'Connected to live backend — wire credentials to POST /api/auth/login.'
+                ? 'Connected to the backend: your role comes from the account you sign in with.'
                 : 'Demo mode: click any role card on the right to enter that view directly.'}
             </p>
           </SpotlightCard>
