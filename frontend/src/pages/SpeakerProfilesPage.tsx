@@ -14,7 +14,28 @@ const COMBINATION_MATRIX = [
 ];
 
 export function SpeakerProfilesPage() {
-  const { speakers, addSpeaker, deleteSpeaker } = useVoiceGuard();
+  const { speakers, addSpeaker, deleteSpeaker, enrolSpeaker, live, pushToast } = useVoiceGuard();
+  const [sample, setSample] = useState<File | null>(null);
+  const [recording, setRecording] = useState(false);
+
+  const recordSample = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setSample(new File(chunks, 'recording.webm', { type: recorder.mimeType }));
+        setRecording(false);
+      };
+      recorder.start();
+      setRecording(true);
+      window.setTimeout(() => recorder.stop(), 10000);
+    } catch {
+      pushToast({ title: 'Microphone unavailable', description: 'Upload a recording instead.', variant: 'error' });
+    }
+  };
   const [showEnroll, setShowEnroll] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -22,10 +43,24 @@ export function SpeakerProfilesPage() {
   const [language, setLanguage] = useState<LanguageCode>('en');
   const [consent, setConsent] = useState(false);
 
-  const handleEnroll = (e: React.FormEvent) => {
+  const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !consent) return;
-    addSpeaker({
+    if (live) {
+      if (!sample) {
+        pushToast({ title: 'Recording needed', description: 'Record 10 s or choose a file.', variant: 'warning' });
+        return;
+      }
+      const form = new FormData();
+      form.append('name', name.trim());
+      form.append('role', role.trim() || 'Authorized Executive');
+      form.append('department', department);
+      form.append('language', language);
+      form.append('consent', 'true');
+      form.append('file', sample);
+      if (!(await enrolSpeaker(form))) return;
+      setSample(null);
+    } else addSpeaker({
       id: `SPK-${Date.now().toString().slice(-4)}`,
       name: name.trim(),
       role: role.trim() || 'Authorized Executive',
@@ -47,7 +82,7 @@ export function SpeakerProfilesPage() {
     <div>
       <PageHeader
         title="Speaker Profiles"
-        description="Consent-based reference voice registry for optional cross-session speaker identity verification (requires verification model)."
+        description="Consent-based reference voice registry for optional cross-session speaker comparison. A weak signal: never proof of identity."
         actions={
           <Button onClick={() => setShowEnroll(true)}>
             <Plus className="h-4 w-4" />
@@ -95,6 +130,21 @@ export function SpeakerProfilesPage() {
               <option value="mr">Marathi (mr)</option>
             </select>
           </div>
+          {live ? (
+            <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-300">
+              <Button type="button" variant="secondary" size="sm" disabled={recording} onClick={recordSample}>
+                {recording ? 'Recording 10 s…' : 'Record 10 s'}
+              </Button>
+              <span className="text-neutral-500">or</span>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setSample(e.target.files?.[0] ?? null)}
+                className="text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-800 file:px-3 file:py-1.5 file:text-xs file:text-white"
+              />
+              {sample ? <span className="text-emerald-300">Ready: {sample.name}</span> : null}
+            </div>
+          ) : null}
           <label className="flex items-start gap-2.5 text-xs text-neutral-300 cursor-pointer">
             <input
               type="checkbox"
@@ -114,7 +164,7 @@ export function SpeakerProfilesPage() {
             </Button>
             <Button type="submit" size="sm" disabled={!consent}>
               <UserCheck className="h-3.5 w-3.5" />
-              Save Enrollment Metadata
+              Save Voice Reference
             </Button>
           </div>
         </form>

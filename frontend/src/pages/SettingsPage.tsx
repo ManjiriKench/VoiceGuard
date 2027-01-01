@@ -13,6 +13,7 @@ export function SettingsPage() {
     privacy,
     setPrivacy,
     resetDemoData,
+    live,
     pushToast,
   } = useVoiceGuard();
 
@@ -132,20 +133,29 @@ export function SettingsPage() {
                 title: 'Show Simulation Mode indicator pill',
                 desc: 'Keep backend connectivity mode transparently visible in the top header.',
               },
-            ].map((item) => (
-              <label key={item.key} className="flex items-center justify-between gap-4 py-3 cursor-pointer">
-                <div>
-                  <p className="text-sm font-medium text-neutral-100">{item.title}</p>
-                  <p className="text-xs text-neutral-400">{item.desc}</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={privacy[item.key]}
-                  onChange={(e) => setPrivacy({ ...privacy, [item.key]: e.target.checked })}
-                  className="h-4 w-4 accent-neutral-200 shrink-0"
-                />
-              </label>
-            ))}
+            ].map((item) => {
+              // the server always does these, so they cannot be switched off while connected
+              const enforced =
+                live && ['transient_audio_only', 'metadata_only_logs', 'auto_discard_buffer_on_stop'].includes(item.key);
+              return (
+                <label key={item.key} className="flex items-center justify-between gap-4 py-3 cursor-pointer">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-100">
+                      {item.title}
+                      {enforced ? <span className="ml-2 text-[11px] text-emerald-300">Always on</span> : null}
+                    </p>
+                    <p className="text-xs text-neutral-400">{item.desc}</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={enforced}
+                    checked={enforced || privacy[item.key]}
+                    onChange={(e) => setPrivacy({ ...privacy, [item.key]: e.target.checked })}
+                    className="h-4 w-4 accent-neutral-200 shrink-0"
+                  />
+                </label>
+              );
+            })}
           </div>
         </div>
 
@@ -156,7 +166,9 @@ export function SettingsPage() {
             <div>
               <h2 className="text-sm font-semibold text-white">Risk Scoring &amp; Streaming Thresholds</h2>
               <p className="text-xs text-neutral-400">
-                Frontend preview parameters — authoritative validation should mirror the backend policy engine.
+                {live
+                  ? 'Index limits are saved on the server and applied to new analyses. The hop is fixed at 1.5 s.'
+                  : 'Offline preview only.'}
               </p>
             </div>
           </div>
@@ -194,6 +206,7 @@ export function SettingsPage() {
               </label>
               <input
                 type="range"
+                disabled={live}
                 min={1}
                 max={3}
                 step={0.5}

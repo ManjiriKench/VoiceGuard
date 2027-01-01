@@ -85,9 +85,9 @@ export function evaluateRisk(input: RiskEvaluationInput): RiskEvaluationOutput {
       evidence.push(`Borderline speaker similarity (${speakerSimilarity.toFixed(2)}) — verify caller`);
     } else {
       if (syntheticScore >= 0.65) {
-        evidence.push('Strong voice match alongside high synthetic score — possible voice clone of enrolled speaker');
+        evidence.push('Voice resembles the enrolled speaker but sounds synthetic — possible voice clone');
       } else {
-        evidence.push(`Consistent speaker similarity (${speakerSimilarity.toFixed(2)}) with enrolled reference`);
+        evidence.push(`No large difference from the enrolled voice (${speakerSimilarity.toFixed(2)}): a weak check, not proof of identity`);
       }
     }
   } else {
@@ -138,6 +138,18 @@ export function evaluateRisk(input: RiskEvaluationInput): RiskEvaluationOutput {
   } else {
     riskLevel = 'LOW';
     recommendedAction = 'NORMAL_APPROVAL_POLICY';
+  }
+
+  // same rule the server enforces: large payments always need verification
+  if (
+    riskLevel === 'LOW' &&
+    context &&
+    context.transaction_amount >= 500000 &&
+    !context.independent_verification_completed
+  ) {
+    riskLevel = 'VERIFY';
+    recommendedAction = 'INDEPENDENT_VERIFICATION';
+    evidence.push('Amount above the policy limit — verification required whatever the voice score');
   }
 
   return {

@@ -16,7 +16,7 @@ import {
   RiskBadge,
 } from '@/components/ui';
 import { RiskGauge } from '@/components/RiskGauge';
-import { analyzeAudioFile } from '@/services/api';
+import { analyzeAudioFile, request } from '@/services/api';
 import { useVoiceGuard } from '@/services/store';
 import type {
   AudioSegmentFinding,
@@ -37,7 +37,7 @@ const ALLOWED_TYPES = ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'a
 const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export function AudioAnalysisPage() {
-  const { health, thresholds, addSession, addIncident, pushToast } = useVoiceGuard();
+  const { health, thresholds, addSession, addIncident, pushToast, live, refreshData } = useVoiceGuard();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -150,8 +150,28 @@ export function AudioAnalysisPage() {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!result || !file || savedToHistory) return;
+    if (live) {
+      try {
+        const saved = await request<{ incident: { id: string } | null; transaction: { id: string } | null }>(
+          `/api/sessions/${result.session_id}/save`,
+          { method: 'POST', json: { source_label: file.name } }
+        );
+        setSavedToHistory(true);
+        pushToast({
+          title: 'Saved to history',
+          description: saved.incident
+            ? `${saved.incident.id} opened${saved.transaction ? ' and the payment is on hold' : ''}.`
+            : `${result.session_id} added to the Dashboard.`,
+          variant: saved.incident ? 'warning' : 'success',
+        });
+        await refreshData();
+      } catch (error) {
+        pushToast({ title: 'Could not save', description: (error as Error).message, variant: 'error' });
+      }
+      return;
+    }
     const now = new Date().toISOString();
     addSession({
       id: result.session_id,

@@ -16,7 +16,6 @@ import {
   TransactionStatusBadge,
 } from '@/components/ui';
 import { useVoiceGuard } from '@/services/store';
-import { approveTransactionApi, verifyTransactionApi } from '@/services/api';
 import { formatDateTime, formatINR } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
@@ -30,7 +29,8 @@ const VERIFICATION_METHODS = [
 export function TransactionsPage() {
   const {
     transactions,
-    health,
+    live,
+    createTransaction,
     verifyTransaction,
     approveTransaction,
     escalateTransaction,
@@ -55,32 +55,30 @@ export function TransactionsPage() {
 
   const selected = transactions.find((t) => t.id === selectedId) || transactions[0];
 
-  const handleRecordVerification = async () => {
+  const handleRecordVerification = () => {
     if (!selected) return;
-    try {
-      if (health.reachable) {
-        await verifyTransactionApi(selected.id, { method, notes }, true);
-      }
-      verifyTransaction(selected.id, method, notes || 'Confirmed independently (simulation).');
-      setNotes('');
-    } catch {
-      pushToast({ title: 'Verification failed', description: 'Backend rejected verification request.', variant: 'error' });
+    if (live && !notes.trim()) {
+      pushToast({ title: 'Notes required', description: 'Record who you spoke to and how.', variant: 'warning' });
+      return;
     }
+    verifyTransaction(selected.id, method, notes || 'Confirmed independently (simulation).');
+    setNotes('');
   };
 
   const handleApprove = async () => {
     if (!selected) return;
-    if (health.reachable) {
-      const resp = await approveTransactionApi(selected.id, true);
-      if (resp && !resp.approved) {
-        pushToast({ title: 'Blocked by backend', description: resp.reason, variant: 'error' });
-        return;
-      }
-    }
-    approveTransaction(selected.id);
+    await approveTransaction(selected.id);
   };
 
-  const handleCreateSimulated = () => {
+  const handleCreateSimulated = async () => {
+    if (live) {
+      const created = await createTransaction({ ...newTx });
+      if (created) {
+        setSelectedId(created.id);
+        setShowNewForm(false);
+      }
+      return;
+    }
     const id = `TXN-SIM-${Date.now().toString().slice(-5)}`;
     const now = new Date().toISOString();
     const isHigh = newTx.risk_level === 'HIGH';
