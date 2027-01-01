@@ -34,3 +34,8 @@ datasets/raw/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Downloaded models, runtime data and local build files
+models/
+backend/data/
+*.tsbuildinfo

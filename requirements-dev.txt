@@ -1,0 +1,6 @@
+# Tests and evaluation (not needed to run the app)
+-r requirements.txt
+pytest==9.2.0
+httpx==0.29.0
+pyarrow==25.0.1
+edge-tts==7.4.3
