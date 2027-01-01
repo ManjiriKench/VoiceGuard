@@ -34,7 +34,8 @@ import { WaveformCanvas } from '@/components/WaveformCanvas';
 import { SpotlightCard } from '@/components/SpotlightCard';
 import { useAudioMonitor } from '@/hooks/useAudioMonitor';
 import { useVoiceGuard } from '@/services/store';
-import { createBackendSession, getWsBaseUrl, simulateStreamWindow } from '@/services/api';
+import { simulateStreamWindow } from '@/services/api';
+import { useLiveStream, type LiveSource } from '@/hooks/useLiveStream';
 import { getContextSensitivity } from '@/services/riskEngine';
 import type {
   InferenceResult,
@@ -47,7 +48,15 @@ import type {
 import { formatDuration, formatINR, formatTime, getActionLabel, riskColorHex } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
-type SourceOption = 'cfo_clone' | 'genuine_call' | 'noisy_uncertain' | 'live_mic';
+type SimulatedScenario = 'cfo_clone' | 'genuine_call' | 'noisy_uncertain' | 'live_mic';
+type SourceOption = SimulatedScenario | 'tab_audio' | 'file_stream';
+
+/** Sources offered when the backend is connected: every one of them sends real audio. */
+const LIVE_SOURCE_OPTIONS: Array<{ id: LiveSource; label: string; sub: string }> = [
+  { id: 'live_mic', label: 'Live Microphone', sub: 'Someone speaking in the room' },
+  { id: 'tab_audio', label: 'Call in a Browser Tab', sub: 'Meet, Zoom or WhatsApp Web audio' },
+  { id: 'file_stream', label: 'Play a Recording', sub: 'Streams a file as if it were a call' },
+];
 
 const SOURCE_OPTIONS: Array<{
   id: SourceOption;
@@ -85,7 +94,10 @@ export function LiveMonitoringPage() {
     addIncident,
     addTransaction,
     pushToast,
+    live,
+    refreshData,
   } = useVoiceGuard();
+  const liveStream = useLiveStream();
   const navigate = useNavigate();
   const { analyser, micError, getCurrentEnergy, startMic, stopMic } = useAudioMonitor();
 
@@ -97,6 +109,10 @@ export function LiveMonitoringPage() {
   const [showContextForm, setShowContextForm] = useState(false);
 
   const [isMonitoring, setIsMonitoring] = useState(false);
+  const [callFile, setCallFile] = useState<File | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [challengePhrase, setChallengePhrase] = useState<string | null>(null);
+  const isLiveRef = useRef(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [connectionState, setConnectionState] = useState<'IDLE' | 'CONNECTING' | 'STREAMING' | 'SIMULATED'>('IDLE');
@@ -119,7 +135,6 @@ export function LiveMonitoringPage() {
 
   const timerRef = useRef<number | null>(null);
   const windowTimerRef = useRef<number | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
   const startedAtRef = useRef<string | null>(null);
   const elapsedRef = useRef(0);
   const seqRef = useRef(0);
@@ -182,6 +197,92 @@ export function LiveMonitoringPage() {
     [appendEvent]
   );
 
+  // never leave a simulated scenario selected while the real backend is connected
+  useEffect(() => {
+    const isLiveSource = LIVE_SOURCE_OPTIONS.some((option) => option.id === source);
+    if (live && !isLiveSource) setSource('live_mic');
+    if (!live && (source === 'tab_audio' || source === 'file_stream')) setSource('cfo_clone');
+  }, [live, source]);
+
+  const stopLive = async (save: boolean) => {
+    isLiveRef.current = false;
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setIsMonitoring(false);
+    setConnectionState('IDLE');
+    setProcessingState('Stopped');
+    setChallengePhrase(null);
+    try {
+      const ended = await liveStream.stop(save);
+      appendEvent('info', 'SYSTEM', 'Monitoring stopped. Transient audio buffer cleared.');
+      if (ended?.session) {
+        pushToast({
+          title: ended.incident ? 'Incident & payment hold logged' : 'Session saved',
+          description: ended.incident
+            ? `${ended.incident.id} created from ${ended.session.id}. Audio discarded.`
+            : `${ended.session.id}: ${ended.session.risk_level}. Metadata only, audio discarded.`,
+          variant: ended.incident ? 'warning' : 'success',
+        });
+      }
+    } catch (error) {
+      pushToast({ title: 'Could not save session', description: (error as Error).message, variant: 'error' });
+    }
+    await refreshData();
+  };
+
+  const startLive = async () => {
+    setCaptureError(null);
+    setLatestResult(null);
+    setResults([]);
+    setEvents([]);
+    setElapsedSec(0);
+    elapsedRef.current = 0;
+    lastRiskRef.current = null;
+    setConnectionState('CONNECTING');
+    try {
+      const id = await liveStream.start({
+        source: source as LiveSource,
+        file: callFile,
+        sourceLabel: LIVE_SOURCE_OPTIONS.find((option) => option.id === source)?.label || source,
+        language,
+        context,
+        speakerCheck: speakerEnabled,
+        onResult: applyInferenceResult,
+        onNotice: (severity, message) => appendEvent(severity, 'SYSTEM', message),
+      });
+      isLiveRef.current = true;
+      setSessionId(id);
+      setIsMonitoring(true);
+      setConnectionState('STREAMING');
+      setProcessingState('Buffering speech');
+      appendEvent('success', 'SYSTEM', `Live session ${id}: audio is streaming to the detection model.`);
+      timerRef.current = window.setInterval(() => {
+        elapsedRef.current += 1;
+        setElapsedSec(elapsedRef.current);
+      }, 1000);
+    } catch (error) {
+      setConnectionState('IDLE');
+      const message =
+        error instanceof DOMException && error.name === 'NotAllowedError'
+          ? 'Permission to capture audio was not granted.'
+          : (error as Error).message;
+      setCaptureError(message);
+    }
+  };
+
+  const handleChallenge = async () => {
+    try {
+      const issued = await liveStream.challenge();
+      if (!issued) return;
+      setChallengePhrase(issued.phrase);
+      appendEvent('info', 'POLICY', `Ask the caller to say: "${issued.phrase}"`);
+    } catch (error) {
+      pushToast({ title: 'Challenge unavailable', description: (error as Error).message, variant: 'error' });
+    }
+  };
+
   const handleStop = useCallback(
     (saveRecord = true) => {
       if (timerRef.current) {
@@ -191,10 +292,6 @@ export function LiveMonitoringPage() {
       if (windowTimerRef.current) {
         window.clearInterval(windowTimerRef.current);
         windowTimerRef.current = null;
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
       }
       stopMic();
       setIsMonitoring(false);
@@ -337,7 +434,6 @@ export function LiveMonitoringPage() {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
       if (windowTimerRef.current) window.clearInterval(windowTimerRef.current);
-      if (wsRef.current) wsRef.current.close();
       stopMic();
     };
   }, [stopMic]);
@@ -349,6 +445,11 @@ export function LiveMonitoringPage() {
         description: 'Confirm microphone permission notice before starting live capture.',
         variant: 'warning',
       });
+      return;
+    }
+
+    if (live) {
+      await startLive();
       return;
     }
 
@@ -372,48 +473,8 @@ export function LiveMonitoringPage() {
 
     appendEvent('info', 'SYSTEM', `Monitoring session ${id} initialized (transient audio mode).`);
 
-    // Attempt real backend session + WebSocket if backend is reachable
-    if (health.reachable) {
-      setConnectionState('CONNECTING');
-      const remote = await createBackendSession({
-        source_label: source,
-        language,
-        context,
-      });
-      if (remote?.id) {
-        try {
-          const ws = new WebSocket(`${getWsBaseUrl()}/ws/sessions/${remote.id}`);
-          wsRef.current = ws;
-          ws.onopen = () => {
-            setConnectionState('STREAMING');
-            appendEvent('success', 'SYSTEM', `WebSocket connected to /ws/sessions/${remote.id}`);
-          };
-          ws.onmessage = (evt) => {
-            try {
-              const payload = JSON.parse(evt.data) as InferenceResult;
-              applyInferenceResult({ ...payload, timestamp: payload.timestamp || new Date().toISOString() });
-            } catch {
-              appendEvent('warning', 'AI', 'Malformed inference message skipped.');
-            }
-          };
-          ws.onerror = () => {
-            setConnectionState('SIMULATED');
-            appendEvent('warning', 'SYSTEM', 'WebSocket stream unavailable; continuing with local UI simulation.');
-          };
-        } catch {
-          setConnectionState('SIMULATED');
-        }
-      } else {
-        setConnectionState('SIMULATED');
-      }
-    } else {
-      setConnectionState('SIMULATED');
-      appendEvent(
-        'warning',
-        'AI',
-        'Backend offline — streaming simulated inference windows for UI walkthrough.'
-      );
-    }
+    setConnectionState('SIMULATED');
+    appendEvent('warning', 'AI', 'Backend offline — streaming simulated inference windows for UI walkthrough.');
 
     timerRef.current = window.setInterval(() => {
       elapsedRef.current += 1;
@@ -427,7 +488,7 @@ export function LiveMonitoringPage() {
         sessionId: id,
         sequence: seqRef.current,
         elapsedSec: elapsedRef.current,
-        scenario: source,
+        scenario: source as SimulatedScenario,
         micEnergy: source === 'live_mic' ? getCurrentEnergy() : undefined,
         context,
         thresholds,
@@ -440,7 +501,13 @@ export function LiveMonitoringPage() {
     windowTimerRef.current = window.setInterval(runTick, Math.round(thresholds.hop_seconds * 1000));
   };
 
-  const handleProtectTransaction = () => {
+  const handleProtectTransaction = async () => {
+    if (live) {
+      // the server creates the held payment from what it measured
+      if (isMonitoring) await stopLive(true);
+      navigate('/transactions');
+      return;
+    }
     const txId = `TXN-LIVE-${Date.now().toString().slice(-5)}`;
     const now = new Date().toISOString();
     const currentRisk = latestResult?.risk_level ?? 'VERIFY';
@@ -509,7 +576,7 @@ export function LiveMonitoringPage() {
               Start Monitoring
             </Button>
           ) : (
-            <Button variant="danger" size="lg" onClick={() => handleStop(true)}>
+            <Button variant="danger" size="lg" onClick={() => (isLiveRef.current ? void stopLive(true) : handleStop(true))}>
               <Square className="h-4 w-4" />
               Stop &amp; Save Session
             </Button>
@@ -611,7 +678,7 @@ export function LiveMonitoringPage() {
 
             {/* Source cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4">
-              {SOURCE_OPTIONS.map((opt) => {
+              {(live ? LIVE_SOURCE_OPTIONS : SOURCE_OPTIONS).map((opt) => {
                 const selected = source === opt.id;
                 return (
                   <button
@@ -655,20 +722,62 @@ export function LiveMonitoringPage() {
               </label>
             ) : null}
 
-            {micError ? (
+            {live && source === 'file_stream' ? (
+              <input
+                type="file"
+                accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+                disabled={isMonitoring}
+                onChange={(e) => setCallFile(e.target.files?.[0] ?? null)}
+                className="mb-4 block w-full text-xs text-neutral-300 file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-800 file:px-3 file:py-1.5 file:text-xs file:text-white"
+              />
+            ) : null}
+
+            {micError || captureError ? (
               <div className="mb-4 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-                {micError}
+                {captureError || micError}
               </div>
             ) : null}
 
             {/* Live Waveform */}
             <WaveformCanvas
               isActive={isMonitoring}
-              analyser={source === 'live_mic' ? analyser : null}
-              mode={source === 'live_mic' ? 'live' : 'simulated'}
+              analyser={live ? liveStream.analyser : source === 'live_mic' ? analyser : null}
+              mode={live || source === 'live_mic' ? 'live' : 'simulated'}
               riskLevel={currentRisk}
               height={156}
             />
+
+            {live && isMonitoring ? (
+              <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-900/70 p-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-white">Challenge the caller</p>
+                  <p className="text-[11px] text-neutral-400">
+                    {challengePhrase ? (
+                      <>
+                        Ask them to say: <strong className="text-base text-white">{challengePhrase}</strong>
+                      </>
+                    ) : (
+                      'A recording cannot repeat a phrase chosen just now. Live voice changers still can.'
+                    )}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={handleChallenge}>
+                    New phrase
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!challengePhrase}
+                    onClick={() => {
+                      liveStream.checkChallenge();
+                      setChallengePhrase(null);
+                    }}
+                  >
+                    Check answer
+                  </Button>
+                </div>
+              </div>
+            ) : null}
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
               <span>
@@ -858,7 +967,7 @@ export function LiveMonitoringPage() {
                   </span>
                 </div>
                 <label className="mt-2.5 pt-2 border-t border-neutral-800 flex items-center justify-between text-[11px] text-neutral-400 cursor-pointer">
-                  <span>Simulate enrolled CFO reference match</span>
+                  <span>{live ? 'Compare with the enrolled voice of the claimed caller' : 'Simulate enrolled CFO reference match'}</span>
                   <input
                     type="checkbox"
                     checked={speakerEnabled}
