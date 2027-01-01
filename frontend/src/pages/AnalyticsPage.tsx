@@ -10,6 +10,8 @@ import {
 } from 'recharts';
 import { PageHeader } from '@/components/ui';
 import { useVoiceGuard } from '@/services/store';
+import { MeasuredResults } from '@/components/MeasuredResults';
+import { AuditTrail } from '@/components/AuditTrail';
 
 const PENDING_BENCHMARKS = [
   { metric: 'Accuracy', desc: 'Overall correct classification on documented test set' },
@@ -52,8 +54,8 @@ export function AnalyticsPage() {
   return (
     <div>
       <PageHeader
-        title="Analytics & Evaluation Readiness"
-        description="Operational session metrics derived from local history alongside placeholders for validated AI benchmark results."
+        title="Analytics & Evaluation"
+        description="Session history figures, followed by the measured evaluation of the detection model."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -67,7 +69,7 @@ export function AnalyticsPage() {
         <div className="vg-card p-5">
           <div className="flex items-center gap-2 text-xs text-neutral-400">
             <Clock className="h-4 w-4 text-emerald-400" />
-            Avg. Recorded Latency (UI/Sim)
+            Avg. Recorded Latency
           </div>
           <p className="mt-2 text-3xl font-bold font-mono text-white tabular-nums">
             {avgLatency} <span className="text-sm font-normal text-neutral-400">ms</span>
@@ -110,7 +112,7 @@ export function AnalyticsPage() {
 
         <div className="vg-card p-5">
           <h2 className="text-sm font-semibold text-white mb-1">Per-Session Latency (ms)</h2>
-          <p className="text-xs text-neutral-400 mb-4">Simulated until live inference runtime is connected</p>
+          <p className="text-xs text-neutral-400 mb-4">Inference time recorded with each session</p>
           <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={latencyData}>
@@ -133,33 +135,37 @@ export function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Honest evaluation placeholder */}
-      <div className="vg-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-neutral-800/70 flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2.5">
-            <FlaskConical className="h-4 w-4 text-amber-400" />
-            <div>
-              <h2 className="text-sm font-semibold text-white">Validated AI Evaluation Metrics</h2>
-              <p className="text-xs text-neutral-400">
-                Reserved for reproducible evaluation test outputs — no placeholder accuracy numbers shown.
-              </p>
+      <MeasuredResults
+        fallback={
+          <div className="vg-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-neutral-800/70 flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <FlaskConical className="h-4 w-4 text-amber-400" />
+                <div>
+                  <h2 className="text-sm font-semibold text-white">Validated AI Evaluation Metrics</h2>
+                  <p className="text-xs text-neutral-400">
+                    Reserved for reproducible evaluation test outputs — no placeholder accuracy numbers shown.
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                Awaiting Evaluation Run
+              </span>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 p-5">
+              {PENDING_BENCHMARKS.map((item) => (
+                <div key={item.metric} className="rounded-lg border border-neutral-800 bg-neutral-900/60 p-3.5">
+                  <p className="text-xs font-medium text-neutral-200">{item.metric}</p>
+                  <p className="mt-1.5 text-lg font-mono font-bold text-neutral-500">Pending</p>
+                  <p className="mt-1 text-[11px] text-neutral-500 leading-snug">{item.desc}</p>
+                </div>
+              ))}
             </div>
           </div>
-          <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-            Awaiting Evaluation Run
-          </span>
-        </div>
-
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 p-5">
-          {PENDING_BENCHMARKS.map((item) => (
-            <div key={item.metric} className="rounded-lg border border-neutral-800 bg-neutral-900/60 p-3.5">
-              <p className="text-xs font-medium text-neutral-200">{item.metric}</p>
-              <p className="mt-1.5 text-lg font-mono font-bold text-neutral-500">Pending</p>
-              <p className="mt-1 text-[11px] text-neutral-500 leading-snug">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+        }
+      />
+      <AuditTrail />
     </div>
   );
 }
